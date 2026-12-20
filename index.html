@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.5D PBR Relighting Studio — Horologist's Workbench</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="stage-wrapper">
+    <canvas id="gl-canvas" width="1344" height="756"></canvas>
+
+    <!-- Split comparison handle (visible only in Split Compare mode) -->
+    <div id="split-divider" class="hidden" aria-label="Drag to compare Albedo vs PBR Relight">
+      <div class="split-line"></div>
+      <div class="split-knob">⇆</div>
+      <div class="split-label left">Flat Albedo</div>
+      <div class="split-label right">PBR Relight</div>
+    </div>
+
+    <!-- Subtle loading overlay -->
+    <div id="loading-overlay">
+      <div class="loader-card">
+        <div class="spinner"></div>
+        <div class="loader-title">Loading PBR Texture Maps</div>
+        <div id="loader-status" class="loader-sub">Albedo · Normal · Depth · Roughness · Metallic</div>
+      </div>
+    </div>
+
+    <!-- Recording status pill -->
+    <div id="rec-pill" class="hidden">
+      <span class="rec-dot"></span>
+      <span id="rec-text">Recording 16s Loop… 0.0s</span>
+    </div>
+
+    <!-- Top-left minimal floating pill when HUD is collapsed -->
+    <button id="hud-toggle-btn" title="Toggle Controls (H)">
+      <span class="icon">⚙</span>
+      <span id="hud-toggle-label">Controls</span>
+    </button>
+
+    <!-- Bottom-left hint -->
+    <div id="hint-bar">
+      <span id="hint-text">Auto Sweep active · Click canvas or switch to Cursor mode to aim light · Scroll = Z-Depth · H = Hide UI</span>
+    </div>
+  </div>
+
+  <!-- Collapsible Docked Sidebar Control Panel -->
+  <aside id="control-panel">
+      <header class="panel-header">
+        <div>
+          <h1>PBR Relighting Studio</h1>
+          <p class="subtitle">Horologist's Workbench · WebGL2 Cook-Torrance</p>
+        </div>
+        <button id="collapse-btn" title="Hide Panel (H)">✕</button>
+      </header>
+
+      <div class="panel-scroll">
+        <!-- Light Control Mode -->
+        <section class="group">
+          <div class="group-title">Light Mode</div>
+          <div class="segmented" id="mode-buttons">
+            <button data-mode="sweep" class="active">Auto Sweep</button>
+            <button data-mode="mouse">Cursor Light</button>
+          </div>
+          <div class="row-actions">
+            <button id="play-pause-btn" class="secondary-btn">⏸ Pause Sweep</button>
+            <button id="record-btn" class="accent-btn">● Record 16s Loop</button>
+          </div>
+        </section>
+
+        <!-- Light Color Presets -->
+        <section class="group">
+          <div class="group-title">Light Mood</div>
+          <div class="preset-grid" id="preset-buttons">
+            <button data-preset="warm" class="preset-btn active">
+              <span class="swatch" style="background:#ffd394"></span>Workshop
+            </button>
+            <button data-preset="candle" class="preset-btn">
+              <span class="swatch" style="background:#ffa24c"></span>Candle
+            </button>
+            <button data-preset="studio" class="preset-btn">
+              <span class="swatch" style="background:#fff6eb"></span>Studio
+            </button>
+            <button data-preset="moon" class="preset-btn">
+              <span class="swatch" style="background:#94c4ff"></span>Moonlight
+            </button>
+            <button data-preset="emerald" class="preset-btn">
+              <span class="swatch" style="background:#7ff2d1"></span>Alchemy
+            </button>
+          </div>
+          <div class="slider-row color-row">
+            <label for="light-color">Custom Color</label>
+            <input type="color" id="light-color" value="#ffd394" />
+          </div>
+        </section>
+
+        <!-- Light Properties -->
+        <section class="group">
+          <div class="group-title">Point Light &amp; Shadows</div>
+          <div class="slider-row">
+            <label>Intensity <span id="val-intensity">4.0</span></label>
+            <input type="range" id="ctrl-intensity" min="0.5" max="8.0" step="0.1" value="4.0" />
+          </div>
+          <div class="slider-row">
+            <label>Light Z-Depth <span id="val-lightz">0.56</span></label>
+            <input type="range" id="ctrl-lightz" min="0.18" max="1.35" step="0.01" value="0.56" />
+          </div>
+          <div class="slider-row">
+            <label>Light Falloff <span id="val-falloff">1.42</span></label>
+            <input type="range" id="ctrl-falloff" min="0.3" max="4.0" step="0.05" value="1.42" />
+          </div>
+          <div class="slider-row">
+            <label>Ambient Fill <span id="val-ambient">0.10</span></label>
+            <input type="range" id="ctrl-ambient" min="0.0" max="0.45" step="0.01" value="0.095" />
+          </div>
+          <div class="slider-row">
+            <label>Shadow Strength <span id="val-shadow">0.90</span></label>
+            <input type="range" id="ctrl-shadow" min="0.0" max="1.0" step="0.02" value="0.90" />
+          </div>
+          <div class="slider-row">
+            <label>Shadow Softness <span id="val-softness">1.15</span></label>
+            <input type="range" id="ctrl-softness" min="0.2" max="2.5" step="0.05" value="1.15" />
+          </div>
+          <div class="toggle-row">
+            <label for="ctrl-desklamp">Practical Brass Desk Lamp</label>
+            <input type="checkbox" id="ctrl-desklamp" />
+          </div>
+          <div class="toggle-row">
+            <label for="ctrl-lightorb">Show Light Marker</label>
+            <input type="checkbox" id="ctrl-lightorb" />
+          </div>
+        </section>
+
+        <!-- Surface / PBR Material Tuning -->
+        <section class="group">
+          <div class="group-title">Material &amp; Depth</div>
+          <div class="slider-row">
+            <label>Normal Relief <span id="val-normal">1.15</span></label>
+            <input type="range" id="ctrl-normal" min="0.0" max="2.5" step="0.05" value="1.15" />
+          </div>
+          <div class="slider-row">
+            <label>Specular Boost <span id="val-spec">1.25</span></label>
+            <input type="range" id="ctrl-spec" min="0.2" max="2.5" step="0.05" value="1.25" />
+          </div>
+          <div class="slider-row">
+            <label>Roughness Scale <span id="val-rough">0.92</span></label>
+            <input type="range" id="ctrl-rough" min="0.3" max="1.6" step="0.02" value="0.92" />
+          </div>
+          <div class="slider-row">
+            <label>Depth Scale <span id="val-depth">0.46</span></label>
+            <input type="range" id="ctrl-depth" min="0.1" max="0.9" step="0.02" value="0.46" />
+          </div>
+          <div class="slider-row">
+            <label>2.5D Parallax <span id="val-parallax">0.00</span></label>
+            <input type="range" id="ctrl-parallax" min="0.0" max="1.0" step="0.02" value="0.00" />
+          </div>
+          <div class="slider-row">
+            <label>Sweep Speed <span id="val-speed">1.0×</span></label>
+            <input type="range" id="ctrl-speed" min="0.25" max="2.5" step="0.05" value="1.0" />
+          </div>
+        </section>
+
+        <!-- View / PBR Map Inspector -->
+        <section class="group">
+          <div class="group-title">PBR Map Inspector</div>
+          <div class="view-grid" id="view-buttons">
+            <button data-view="0" class="active">PBR Relight</button>
+            <button data-view="7">Split Compare</button>
+            <button data-view="1">Albedo</button>
+            <button data-view="2">Normal</button>
+            <button data-view="3">Depth</button>
+            <button data-view="4">Roughness</button>
+            <button data-view="5">Metallic</button>
+            <button data-view="6">Shadow Mask</button>
+          </div>
+        </section>
+      </div>
+  </aside>
+
+  <script src="shaders.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
